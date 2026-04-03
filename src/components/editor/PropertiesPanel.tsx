@@ -1,9 +1,11 @@
 'use client';
 
+import { useState } from 'react';
 import { useEditorStore } from '@/stores/editor-store';
 import type {
   Scene,
   SceneElement,
+  SceneBackground,
   TextElement,
   AudioTrack,
   TransitionType,
@@ -17,6 +19,17 @@ const TRANSITION_TYPES: TransitionType[] = [
 const ANIMATION_TYPES: AnimationEffectType[] = [
   'fade', 'slide-up', 'slide-down', 'slide-left', 'slide-right', 'scale', 'bounce', 'typewriter',
 ];
+
+type BackgroundMode = 'color' | 'gradient' | 'ai-image' | 'ai-video' | 'stock-photo' | 'stock-video';
+
+interface StockResultItem {
+  id: string;
+  url: string;
+  thumbnailUrl: string;
+  source: string;
+  photographer: string;
+  type: string;
+}
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
   return <h3 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-neutral-500">{children}</h3>;
@@ -33,11 +46,372 @@ function FieldRow({ label, children }: { label: string; children: React.ReactNod
 
 const inputClass = 'w-full rounded bg-[#1A1A1A] border border-[#2A2A2A] px-2 py-1 text-xs text-white outline-none focus:border-[#C9A84C]';
 const selectClass = inputClass;
+const buttonClass = 'rounded bg-[#C9A84C] px-3 py-1 text-xs font-medium text-black hover:bg-[#b8983f] disabled:opacity-50 disabled:cursor-not-allowed';
+
+function BackgroundSection({ scene }: { scene: Scene }) {
+  const updateScene = useEditorStore((s) => s.updateScene);
+
+  // Determine current mode from scene background
+  const getCurrentMode = (): BackgroundMode => {
+    if (scene.background.type === 'gradient') return 'gradient';
+    if (scene.background.type === 'image') return 'ai-image';
+    if (scene.background.type === 'video') return 'ai-video';
+    return 'color';
+  };
+
+  const [mode, setMode] = useState<BackgroundMode>(getCurrentMode);
+  const [prompt, setPrompt] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [stockResults, setStockResults] = useState<StockResultItem[]>([]);
+
+  const bgColor = scene.background.type === 'color' ? scene.background.color : '#000000';
+
+  const gradientColors =
+    scene.background.type === 'gradient' ? scene.background.colors : ['#000000', '#333333'];
+  const gradientDirection =
+    scene.background.type === 'gradient' ? scene.background.direction : 180;
+
+  const handleGenerateImage = async () => {
+    if (!prompt.trim()) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/ai/generate-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: prompt.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? 'Generation failed');
+      updateScene(scene.id, {
+        background: { type: 'image', src: data.imageUrl, fit: 'cover' } as SceneBackground,
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to generate image');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleGenerateVideo = async () => {
+    if (!prompt.trim()) return;
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch('/api/ai/generate-video', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: prompt.trim(), durationSeconds: 5 }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? 'Generation failed');
+      updateScene(scene.id, {
+        background: { type: 'video', src: data.videoUrl, startFrom: 0, fit: 'cover' } as SceneBackground,
+      });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Failed to generate video');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleStockSearch = async (type: 'photo' | 'video') => {
+    if (!searchQuery.trim()) return;
+    setLoading(true);
+    setError(null);
+    setStockResults([]);
+    try {
+      const params = new URLSearchParams({ q: searchQuery.trim(), type });
+      const res = await fetch(`/api/media/stock-search?${params}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? 'Search failed');
+      setStockResults(data.results ?? []);
+      if ((data.results ?? []).length === 0) {
+        setError('No results found');
+      }
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Stock search failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSelectStock = (item: StockResultItem) => {
+    if (item.type === 'video') {
+      updateScene(scene.id, {
+        background: { type: 'video', src: item.url, startFrom: 0, fit: 'cover' } as SceneBackground,
+      });
+    } else {
+      updateScene(scene.id, {
+        background: { type: 'image', src: item.url, fit: 'cover' } as SceneBackground,
+      });
+    }
+    setStockResults([]);
+  };
+
+  return (
+    <div>
+      <SectionTitle>Background</SectionTitle>
+
+      {/* Mode selector */}
+      <div className="mb-3 grid grid-cols-3 gap-1">
+        {(
+          [
+            ['color', 'Color'],
+            ['gradient', 'Gradient'],
+            ['ai-image', 'AI Image'],
+            ['ai-video', 'AI Video'],
+            ['stock-photo', 'Stock Photo'],
+            ['stock-video', 'Stock Video'],
+          ] as [BackgroundMode, string][]
+        ).map(([m, label]) => (
+          <button
+            key={m}
+            className={`rounded px-1 py-1 text-[10px] font-medium transition-colors ${
+              mode === m
+                ? 'bg-[#C9A84C] text-black'
+                : 'bg-[#1A1A1A] text-neutral-400 hover:bg-[#2A2A2A]'
+            }`}
+            onClick={() => {
+              setMode(m);
+              setError(null);
+              setStockResults([]);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {/* Color mode */}
+      {mode === 'color' && (
+        <FieldRow label="Color">
+          <input
+            type="color"
+            className="h-7 w-10 cursor-pointer rounded border border-[#2A2A2A] bg-transparent"
+            value={bgColor}
+            onChange={(e) =>
+              updateScene(scene.id, { background: { type: 'color', color: e.target.value } })
+            }
+          />
+        </FieldRow>
+      )}
+
+      {/* Gradient mode */}
+      {mode === 'gradient' && (
+        <>
+          <FieldRow label="Color 1">
+            <input
+              type="color"
+              className="h-7 w-10 cursor-pointer rounded border border-[#2A2A2A] bg-transparent"
+              value={gradientColors[0]}
+              onChange={(e) =>
+                updateScene(scene.id, {
+                  background: {
+                    type: 'gradient',
+                    colors: [e.target.value, gradientColors[1] ?? '#333333'],
+                    direction: gradientDirection,
+                  },
+                })
+              }
+            />
+          </FieldRow>
+          <FieldRow label="Color 2">
+            <input
+              type="color"
+              className="h-7 w-10 cursor-pointer rounded border border-[#2A2A2A] bg-transparent"
+              value={gradientColors[1] ?? '#333333'}
+              onChange={(e) =>
+                updateScene(scene.id, {
+                  background: {
+                    type: 'gradient',
+                    colors: [gradientColors[0], e.target.value],
+                    direction: gradientDirection,
+                  },
+                })
+              }
+            />
+          </FieldRow>
+          <FieldRow label="Angle">
+            <input
+              type="range"
+              className="w-full accent-[#C9A84C]"
+              min={0}
+              max={360}
+              value={gradientDirection}
+              onChange={(e) =>
+                updateScene(scene.id, {
+                  background: {
+                    type: 'gradient',
+                    colors: gradientColors,
+                    direction: Number(e.target.value),
+                  },
+                })
+              }
+            />
+            <span className="ml-1 text-[10px] text-neutral-500">{gradientDirection}deg</span>
+          </FieldRow>
+        </>
+      )}
+
+      {/* AI Image mode */}
+      {mode === 'ai-image' && (
+        <div className="space-y-2">
+          <textarea
+            className={inputClass + ' h-14 resize-none'}
+            placeholder="Describe the image you want..."
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            disabled={loading}
+          />
+          <button
+            className={buttonClass}
+            onClick={handleGenerateImage}
+            disabled={loading || !prompt.trim()}
+          >
+            {loading ? (
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-black border-t-transparent" />
+                Generating...
+              </span>
+            ) : (
+              'Generate Image'
+            )}
+          </button>
+        </div>
+      )}
+
+      {/* AI Video mode */}
+      {mode === 'ai-video' && (
+        <div className="space-y-2">
+          <textarea
+            className={inputClass + ' h-14 resize-none'}
+            placeholder="Describe the video clip you want..."
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            disabled={loading}
+          />
+          <button
+            className={buttonClass}
+            onClick={handleGenerateVideo}
+            disabled={loading || !prompt.trim()}
+          >
+            {loading ? (
+              <span className="flex items-center gap-1">
+                <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-black border-t-transparent" />
+                Generating...
+              </span>
+            ) : (
+              'Generate Video'
+            )}
+          </button>
+          {loading && (
+            <p className="text-[10px] text-neutral-500">This may take 1-2 minutes...</p>
+          )}
+        </div>
+      )}
+
+      {/* Stock Photo mode */}
+      {mode === 'stock-photo' && (
+        <div className="space-y-2">
+          <div className="flex gap-1">
+            <input
+              type="text"
+              className={inputClass}
+              placeholder="Search stock photos..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleStockSearch('photo')}
+              disabled={loading}
+            />
+            <button
+              className={buttonClass}
+              onClick={() => handleStockSearch('photo')}
+              disabled={loading || !searchQuery.trim()}
+            >
+              {loading ? '...' : 'Search'}
+            </button>
+          </div>
+          {stockResults.length > 0 && (
+            <div className="grid grid-cols-2 gap-1">
+              {stockResults.map((item) => (
+                <button
+                  key={item.id}
+                  className="group relative overflow-hidden rounded border border-[#2A2A2A] hover:border-[#C9A84C]"
+                  onClick={() => handleSelectStock(item)}
+                >
+                  <img
+                    src={item.thumbnailUrl}
+                    alt={item.photographer}
+                    className="h-16 w-full object-cover"
+                  />
+                  <span className="absolute bottom-0 left-0 right-0 bg-black/70 px-1 py-0.5 text-[8px] text-neutral-300 opacity-0 group-hover:opacity-100">
+                    {item.photographer} ({item.source})
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Stock Video mode */}
+      {mode === 'stock-video' && (
+        <div className="space-y-2">
+          <div className="flex gap-1">
+            <input
+              type="text"
+              className={inputClass}
+              placeholder="Search stock videos..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && handleStockSearch('video')}
+              disabled={loading}
+            />
+            <button
+              className={buttonClass}
+              onClick={() => handleStockSearch('video')}
+              disabled={loading || !searchQuery.trim()}
+            >
+              {loading ? '...' : 'Search'}
+            </button>
+          </div>
+          {stockResults.length > 0 && (
+            <div className="grid grid-cols-2 gap-1">
+              {stockResults.map((item) => (
+                <button
+                  key={item.id}
+                  className="group relative overflow-hidden rounded border border-[#2A2A2A] hover:border-[#C9A84C]"
+                  onClick={() => handleSelectStock(item)}
+                >
+                  <img
+                    src={item.thumbnailUrl}
+                    alt={item.photographer}
+                    className="h-16 w-full object-cover"
+                  />
+                  <span className="absolute bottom-0 left-0 right-0 bg-black/70 px-1 py-0.5 text-[8px] text-neutral-300 opacity-0 group-hover:opacity-100">
+                    {item.photographer} ({item.source})
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Error display */}
+      {error && (
+        <p className="mt-1 text-[10px] text-red-400">{error}</p>
+      )}
+    </div>
+  );
+}
 
 function SceneProperties({ scene }: { scene: Scene }) {
   const updateScene = useEditorStore((s) => s.updateScene);
 
-  const bgColor = scene.background.type === 'color' ? scene.background.color : '#000000';
   const transitionType = scene.transition?.type ?? 'none';
 
   return (
@@ -54,16 +428,7 @@ function SceneProperties({ scene }: { scene: Scene }) {
         />
       </FieldRow>
 
-      <FieldRow label="Background">
-        <input
-          type="color"
-          className="h-7 w-10 cursor-pointer rounded border border-[#2A2A2A] bg-transparent"
-          value={bgColor}
-          onChange={(e) =>
-            updateScene(scene.id, { background: { type: 'color', color: e.target.value } })
-          }
-        />
-      </FieldRow>
+      <BackgroundSection scene={scene} />
 
       <FieldRow label="Transition">
         <select
