@@ -4,6 +4,8 @@ import { useEffect } from 'react';
 import { useEditorStore } from '@/stores/editor-store';
 import { PreviewPanel } from './PreviewPanel';
 import { SceneList } from './SceneList';
+import { Timeline } from './Timeline';
+import { PropertiesPanel } from './PropertiesPanel';
 import { sampleVideoData } from './sampleData';
 import type { VideoData } from '@/types/project';
 
@@ -42,15 +44,15 @@ export function EditorLayout({ projectId, initialVideoData }: EditorLayoutProps)
             <PreviewPanel />
           </div>
 
-          {/* Timeline placeholder */}
-          <div className="h-[200px] shrink-0 border-t border-[#2A2A2A] bg-[#111111] flex items-center justify-center">
-            <span className="text-sm text-neutral-500">Timeline</span>
+          {/* Timeline */}
+          <div className="h-[220px] shrink-0 border-t border-[#2A2A2A]">
+            <Timeline />
           </div>
         </div>
 
-        {/* Right sidebar - Properties placeholder */}
-        <aside className="w-[300px] shrink-0 border-l border-[#2A2A2A] bg-[#111111] flex items-center justify-center">
-          <span className="text-sm text-neutral-500">Properties</span>
+        {/* Right sidebar - Properties */}
+        <aside className="w-[300px] shrink-0 border-l border-[#2A2A2A] overflow-y-auto">
+          <PropertiesPanel />
         </aside>
       </div>
     </div>

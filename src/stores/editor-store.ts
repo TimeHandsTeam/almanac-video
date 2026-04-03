@@ -200,6 +200,8 @@ export const useEditorStore = create<EditorState>()((set, get) => ({
     }));
   },
 
+  selectTrack: (id: string | null) => set({ selectedTrackId: id }),
+
   setZoom: (zoom: number) => set({ zoom }),
 
   setSnapEnabled: (enabled: boolean) => set({ snapEnabled: enabled }),

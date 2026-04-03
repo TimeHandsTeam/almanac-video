@@ -32,6 +32,7 @@ export interface EditorState {
   setZoom: (zoom: number) => void;
   setSnapEnabled: (enabled: boolean) => void;
   setActivePanel: (panel: EditorState['activePanel']) => void;
+  selectTrack: (id: string | null) => void;
   undo: () => void;
   redo: () => void;
   pushHistory: () => void;
