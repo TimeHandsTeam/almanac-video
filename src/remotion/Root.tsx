@@ -1,8 +1,8 @@
-import { registerRoot, Composition } from 'remotion';
+import { Composition } from 'remotion';
 import { VideoComposition } from './VideoComposition';
 import type { VideoData } from '@/types/project';
 
-const Root: React.FC = () => {
+export const RemotionRoot: React.FC = () => {
   return (
     <Composition
       id="VideoComposition"
@@ -31,5 +31,3 @@ const Root: React.FC = () => {
     />
   );
 };
-
-registerRoot(Root);
